@@ -24,7 +24,7 @@
 
   const DISPOSITIONS = { s: "protected", u: "local reuse", t: "transfer", b: "banked" };
 
-  /** Equation (1): partition a state into W, C_b, C_n, N, R and D. */
+  /** Equations (1)-(2): partition a state into W, C_b, C_n, N, R and D. */
   function partition(x, quickSink, slowSink) {
     const N = (quickSink ? x.q : 0) + (slowSink ? x.s : 0);
     const R = (quickSink ? 0 : x.q) + (slowSink ? 0 : x.s);
@@ -66,7 +66,7 @@
     const b = p.before, a = p.after, lam = p.lam;
     const P0 = partition(b, qSink, sSink), Pt = partition(a, qSink, sSink);
 
-    // Equation (3): F and its parts are minus the changes from state 0 to state tau.
+    // Equation (5): F and its parts are minus the changes from state 0 to state tau.
     const dtau = { W: Pt.W - P0.W, cb: Pt.cb - P0.cb, cn: Pt.cn - P0.cn, N: Pt.N - P0.N, R: Pt.R - P0.R, D: Pt.D - P0.D };
     const F = -dtau.W, Fwet = -dtau.D, Fdry = -dtau.R;
     const Fp = Math.max(F, 0); // a practice that raises withdrawal frees nothing to dispose of
@@ -92,13 +92,13 @@
     const R1 = (qSink ? 0 : fin.q) + (sSink ? 0 : fin.s) + fin.bank;
     const D1 = fin.cb + fin.cn + N1;
 
-    // Equation (4).
+    // Equation (6).
     const dD = D1 - P0.D;
     const phi = F > 1e-9 ? -dD / F : NaN;
     const sumLd = lam.u * du + lam.t * p.dt + lam.b * p.db;
     const dW = W1 - P0.W;
 
-    // Equation (5), simplified to two nodes: A below the diversion and above all
+    // Equation (7), simplified to two nodes: A below the diversion and above all
     // returns; B below all returns. Node B sums to -dD over a year.
     const ps = p.profile.reduce((x, y) => x + y, 0);
     const pr = p.profile.map((v) => v / ps);

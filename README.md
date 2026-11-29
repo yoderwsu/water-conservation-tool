@@ -33,13 +33,13 @@ Node 18 or later:
 npm test
 ```
 
-The tests pin the paper's scenario table (`tab:scenarios`) and check the identities of Equations (3)–(5) for every example. If a test fails after a model change, the manuscript may need the same change.
+The tests pin the paper's scenario table (`tab:scenarios`) and check the identities of Equations (5)–(7) for every example. If a test fails after a model change, the manuscript may need the same change.
 
 ## Layout
 
 | Path | Role |
 | --- | --- |
-| `src/model.js` | Model core: pure functions for Equations (1)–(5). Runs in the browser (`WaterModel`) and in Node. |
+| `src/model.js` | Model core: pure functions for Equations (1)–(7). Runs in the browser (`WaterModel`) and in Node. |
 | `src/presets.js` | Sectors (irrigation, municipal) and example scenarios. |
 | `src/app.js` | User interface: controls and drawing. |
 | `index.html` | Page markup and styles. |

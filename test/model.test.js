@@ -39,16 +39,16 @@ for (const p of PRESETS) {
   test(`identities hold: ${p.id}`, () => {
     const s = scenario(p.id);
     const r = compute(s);
-    // Equation (3): F = F_wet + F_dry
+    // Equation (5): F = F_wet + F_dry
     close(r.F, r.Fwet + r.Fdry, 1e-9, "F = Fwet + Fdry");
-    // Equation (4): Delta D = -F_wet + F * sum(lambda_i d_i)
+    // Equation (6): Delta D = -F_wet + F * sum(lambda_i d_i)
     close(r.dD, -r.Fwet + Math.max(r.F, 0) * r.sumLd, 1e-9, "fate equation");
     // Shared diversion: Delta W = -lambda_s F
     close(r.dW, -s.lam.s * r.F, 1e-9, "Delta W = -lambda_s F");
     // Water balance closes in state 1, and the ledger total equals baseline withdrawal
     close(r.W1, r.D1 + r.R1, 1e-9, "W = D + R in state 1");
     close(r.W1 + r.fin.left, r.P0.W, 1e-9, "ledger total");
-    // Equation (5): node B sums to -Delta D over a year
+    // Equation (7): node B sums to -Delta D over a year
     close(r.nodeB.reduce((a, b) => a + b, 0), -r.dD, 1e-9, "node B annual sum");
     close(r.nodeA.reduce((a, b) => a + b, 0), -r.dW, 1e-9, "node A annual sum");
   });
