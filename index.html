@@ -9,10 +9,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
-/* Layout: two-pane workbench. Controls on the left (sticky on wide screens), the two ledgers, the hydrograph and the state table on the right; one column on phones. */
+/* Layout: two-pane workbench. Controls on the left (sticky on wide screens), the before-and-after Sankey, the hydrograph and the state table on the right; one column on phones. */
 :root{
   --bg:#eef2f4; --panel:#ffffff; --fg:#13202a; --muted:#566874; --rule:#d5dde2; --soft:#e4eaee;
-  --early:#94b8e0; --late:#2f6db5; --dep:#a49d92; --accent:#b8652e;
+  --early:#94b8e0; --late:#2f6db5; --ret:#5b8fcd; --dep:#a49d92; --accent:#b8652e;
   --good:#2b7a4b; --bad:#b4372b;
   --f-display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
   --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -20,11 +20,11 @@
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0e151b; --panel:#151f27; --fg:#e3eaef; --muted:#93a4b0; --rule:#2a3843; --soft:#1d2a34;
-  --early:#3f6794; --late:#79b0f0; --dep:#7a756c; --accent:#e08b52;
+  --early:#3f6794; --late:#79b0f0; --ret:#5a8cc8; --dep:#7a756c; --accent:#e08b52;
   --good:#5cc28a; --bad:#ec7a68; color-scheme:dark;}}
 :root[data-theme="dark"]{
   --bg:#0e151b; --panel:#151f27; --fg:#e3eaef; --muted:#93a4b0; --rule:#2a3843; --soft:#1d2a34;
-  --early:#3f6794; --late:#79b0f0; --dep:#7a756c; --accent:#e08b52;
+  --early:#3f6794; --late:#79b0f0; --ret:#5a8cc8; --dep:#7a756c; --accent:#e08b52;
   --good:#5cc28a; --bad:#ec7a68; color-scheme:dark;}
 
 *{box-sizing:border-box}
@@ -95,6 +95,10 @@ svg{display:block;width:100%;height:auto;min-width:520px}
 .sk-lab.zero{fill:var(--muted)}
 .sk-val{fill:var(--fg);font-family:var(--f-mono);font-size:11px}
 .sk-dep{font-weight:600}
+.sk-head{fill:var(--muted);font-family:var(--f-body);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase}
+.sk-sub{fill:var(--muted);font-family:var(--f-mono);font-size:10px}
+.sk-halo{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+.f-ret{fill:var(--ret)}
 .f-early{fill:var(--early)} .f-late{fill:var(--late)} .f-dep{fill:var(--dep)}
 .ax{stroke:var(--rule);stroke-width:1} .ax0{stroke:var(--muted);stroke-width:1}
 .ax-t{fill:var(--muted);font-family:var(--f-mono);font-size:10.5px}
@@ -186,7 +190,7 @@ details .body p{margin:6px 0}
         <li>Under <b>Water balance</b>, enter where each unit of withdrawn water goes, before and after the practice.</li>
         <li>Under <b>Where the freed water goes</b>, split it among the four destinations.</li>
       </ol>
-      <p style="margin-top:8px">Results on the right update as you go: the summary, the two ledgers, the monthly change in river flow, and the full accounting. Underlined terms link to their definitions. <b>Model and assumptions</b>, at the bottom, gives the equations.</p>
+      <p style="margin-top:8px">Results on the right update as you go: the summary, the before-and-after diagram, the monthly change in river flow, and the full accounting. Underlined terms link to their definitions. <b>Model and assumptions</b>, at the bottom, gives the equations.</p>
     </div>
   </section>
 
@@ -262,16 +266,12 @@ details .body p{margin:6px 0}
         <p class="sign" id="sign"></p>
       </section>
 
-      <section class="card panel" aria-label="Two-ledger Sankey">
+      <section class="card panel" aria-label="Before-and-after Sankey">
         <div class="card-head">
-          <h2>Two ledgers</h2>
-          <div class="seg" role="group" aria-label="Ledger to show" style="min-width:210px">
-            <button type="button" id="view-base" aria-pressed="false">Before</button>
-            <button type="button" id="view-scn" aria-pressed="true">Final</button>
-          </div>
+          <h2>Before and after</h2>
         </div>
-        <p class="cap">Left: the water user's ledger, where each unit of the original withdrawal goes, including water now left in the river. Right: the basin's ledger, the same water grouped by what the river gets: back early, back late through the aquifer, or <a class="gl" href="types.html#depletion" target="_blank" rel="noopener">consumed or lost</a> for good. Both views total the original withdrawal; switch between <b>Before</b> and <b>Final</b> to compare.</p>
-        <div class="figbox"><svg id="sankey" viewBox="0 0 640 360" role="img" aria-label="Sankey diagram"></svg></div>
+        <p class="cap">Where each unit of the original withdrawal goes, before the practice and in the final state. The outer columns give totals: water left in the river, <a class="gl" href="types.html#return-flow" target="_blank" rel="noopener">return flow</a> that reaches the river or aquifer off site, and water <a class="gl" href="types.html#depletion" target="_blank" rel="noopener">consumed or lost</a>. The inner columns show the same water by path, and the ribbons between them show what each path becomes. Grey paths are consumed or lost, including return paths that go to a sink. The fall in water consumed or lost is the <a class="gl" href="types.html#net-savings" target="_blank" rel="noopener">net savings</a>. Hover over a ribbon to see its amount.</p>
+        <div class="figbox"><svg id="sankey" viewBox="0 0 920 380" role="img" aria-label="Before-and-after Sankey diagram"></svg></div>
       </section>
 
       <section class="card panel" aria-label="Change in river flow by month">

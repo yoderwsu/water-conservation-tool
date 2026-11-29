@@ -1,7 +1,7 @@
 /*
  * Conserved Water Ledger: user interface.
  * Reads controls, calls WaterModel.compute, and draws the summary, the
- * two-ledger Sankey, the monthly flow-change plot, and the state table.
+ * before-and-after Sankey, the monthly flow-change plot, and the state table.
  * Depends on src/model.js (WaterModel) and src/presets.js (WaterPresets).
  */
 (function () {
@@ -29,7 +29,7 @@
   const gl = (id, text) => `<a class="gl" href="types.html#${id}" target="_blank" rel="noopener">${text}</a>`;
 
   let st = {};
-  function load(id) { st = { ...scenario(id), view: "scn" }; }
+  function load(id) { st = { ...scenario(id) }; }
 
   // ---------- formatting ----------
   const MINUS = "−";
@@ -69,8 +69,6 @@
     $("dt").addEventListener("input", (e) => { st.dt = +e.target.value; custom(); render(); });
     $("db").addEventListener("input", (e) => { st.db = +e.target.value; custom(); render(); });
     $("lag").addEventListener("input", (e) => { st.lag = +e.target.value; render(); });
-    $("view-scn").addEventListener("click", () => { st.view = "scn"; sync(); render(); });
-    $("view-base").addEventListener("click", () => { st.view = "base"; sync(); render(); });
   }
   // Moving one share rescales the others so the four always sum to one.
   function setLam(key, v) {
@@ -100,7 +98,6 @@
     KEYS.forEach((k) => { $("nm-" + k).textContent = sec.labels[k][0]; $("nm2-" + k).textContent = sec.labels[k][1]; $("b-" + k).value = st.before[k]; $("a-" + k).value = st.after[k]; });
     syncLams();
     $("dt").value = st.dt; $("db").value = st.db; $("lag").value = st.lag;
-    ["scn", "base"].forEach((v) => $("view-" + v).setAttribute("aria-pressed", String(st.view === v)));
   }
 
   // ---------- drawing ----------
@@ -111,53 +108,102 @@
     if (text != null) e.textContent = text;
     return e;
   }
-  function ledgerNodes(x, r, sec) {
-    const n = [
-      { label: "Left in river", v: x.left || 0, basin: "early" },
-      { label: sec.labels.q[0] + (r.qSink ? " (to sink)" : ""), v: x.q, basin: r.qSink ? "dep" : "early" },
-      { label: sec.labels.s[0] + (r.sSink ? " (to sink)" : ""), v: x.s, basin: r.sSink ? "dep" : "late" },
-    ];
-    if ((x.bank || 0) > 1e-9) n.push({ label: "Banked underground", v: x.bank, basin: "late" });
-    n.push({ label: sec.labels.cn[0], v: x.cn, basin: "dep" }, { label: sec.labels.cb[0], v: x.cb, basin: "dep" });
-    return n;
+  // Before-and-after Sankey, matching Figure 2 of the manuscript: totals before | categories before |
+  // categories in the final state | totals in the final state.
+  function sankeyData(r) {
+    const sec = SECTORS[st.sector], b = st.before, a = st.after, lam = st.lam;
+    const kindQ = r.qSink ? "dep" : "early", kindS = r.sSink ? "dep" : "late";
+    const KIND = { cb: "dep", cn: "dep", q: kindQ, s: kindS, left: "early", bank: "late", extra: "ret" };
+    const name = (k) => k === "left" ? "Left in river" : k === "bank" ? "Banked underground" : k === "extra" ? "Added withdrawal"
+      : sec.labels[k][0];
+    const CAT = ["q", "s", "cb", "cn"];
+    // where the freed water goes (matches src/model.js)
+    const Fp = Math.max(r.F, 0);
+    const ref = r.Pt.W > 0 ? a : b, rW = (ref.cb + ref.cn + ref.q + ref.s) || 1;
+    const dest = {};
+    const add = (k, v) => { dest[k] = (dest[k] || 0) + v; };
+    CAT.forEach((k) => add(k, Math.max(a[k] - b[k], 0)));          // categories the practice itself enlarges
+    add("left", lam.s * Fp);
+    CAT.forEach((k) => add(k, lam.u * Fp * ref[k] / rW));           // local reuse, with the new technology
+    add("cb", lam.t * Fp * st.dt); add("q", lam.t * Fp * (1 - st.dt));  // transfer
+    add("cn", lam.b * Fp * st.db); add("bank", lam.b * Fp * (1 - st.db)); // banking
+    const src = {};
+    CAT.forEach((k) => { src[k] = Math.max(b[k] - a[k], 0); });
+    if (r.F < 0) src.extra = -r.F;
+    const srcTot = Object.values(src).reduce((x, y) => x + y, 0), dstTot = Object.values(dest).reduce((x, y) => x + y, 0);
+    const fin = r.fin;
+    const finKeys = ["left", "q", "s", "bank", "cb", "cn"].filter((k) => (fin[k] || 0) > 1e-9);
+    const before = { q: b.q, s: b.s, cb: b.cb, cn: b.cn };
+    // groups
+    const grp = (x) => ({ left: x.left || 0, ret: (r.qSink ? 0 : x.q) + (r.sSink ? 0 : x.s) + (x.bank || 0),
+      lost: (r.qSink ? x.q : 0) + (r.sSink ? x.s : 0), use: x.cb + x.cn });
+    const g0 = grp({ ...before, left: 0, bank: 0 }), g1 = grp(fin);
+    const lag0 = r.sSink ? 0 : b.s, lag1 = (r.sSink ? 0 : fin.s) + (fin.bank || 0);
+    const GN = { left: ["Left in river", "early"], ret: ["Return flow", "ret"], lost: ["Lost to a sink", "dep"], use: ["Consumed on site", "dep"] };
+    const c0 = ["ret", "lost", "use"].filter((g) => g0[g] > 1e-9).map((g) => ({ id: "g0" + g, label: GN[g][0], v: g0[g], c: GN[g][1] }));
+    const c1 = ["q", "s", "cb", "cn"].map((k) => ({ id: "b" + k, label: name(k), v: before[k], c: KIND[k] }));
+    if (src.extra) c1.push({ id: "bextra", label: name("extra"), v: src.extra, c: "ret" });
+    const c2 = finKeys.map((k) => ({ id: "a" + k, label: name(k), v: fin[k], c: KIND[k] }));
+    const c3 = ["left", "ret", "lost", "use"].filter((g) => g1[g] > 1e-9 || g0[g] > 1e-9).map((g) => {
+      let sub = `before ${fmt(g0[g])} · change ${sfmt(g1[g] - g0[g])}`;
+      if (g === "ret" && (lag0 > 1e-9 || lag1 > 1e-9)) sub += ` · late ${fmt(lag0)} → ${fmt(lag1)}`;
+      return { id: "g1" + g, label: GN[g][0], v: g1[g], c: GN[g][1], sub };
+    });
+    const links = [];
+    const groupOf = (k, x) => k === "left" ? "left" : k === "bank" ? "ret" : (k === "cb" || k === "cn") ? "use"
+      : ((k === "q" && r.qSink) || (k === "s" && r.sSink)) ? "lost" : "ret";
+    ["q", "s", "cb", "cn"].forEach((k) => links.push({ s: "g0" + groupOf(k), t: "b" + k, v: before[k], c: KIND[k] }));
+    CAT.forEach((k) => links.push({ s: "b" + k, t: "a" + k, v: Math.min(b[k], a[k]), c: KIND[k] }));
+    Object.entries(src).forEach(([sk, sv]) => Object.entries(dest).forEach(([dk, dv]) => {
+      if (dstTot > 1e-9) links.push({ s: "b" + sk, t: "a" + dk, v: sv * dv / dstTot, c: KIND[dk] });
+    }));
+    finKeys.forEach((k) => links.push({ s: "a" + k, t: "g1" + groupOf(k), v: fin[k], c: KIND[k] }));
+    const m = {};
+    links.forEach((l) => { if (l.v <= 1e-9) return; const key = l.s + "|" + l.t; if (m[key]) m[key].v += l.v; else m[key] = { ...l }; });
+    return { cols: [c0, c1, c2, c3], links: Object.values(m) };
   }
   function drawSankey(r) {
     const svg = $("sankey"); svg.replaceChildren();
-    const sec = SECTORS[st.sector];
-    const x = st.view === "base" ? { left: 0, ...st.before, bank: 0 } : r.fin;
-    const nodes = ledgerNodes(x, r, sec);
-    const total = nodes.reduce((s, n) => s + n.v, 0);
-    const H = 360, top = 12, bottom = 12, gap = 18, xl = 226, nw = 11, xr = 404;
-    const k = (H - top - bottom - gap * (nodes.length - 1)) / Math.max(total, 1e-9);
-    let y = top;
-    nodes.forEach((n) => { n.y = y; n.h = Math.max(n.v * k, 0); y += n.h + gap; });
-    const BAS = [["early", "Back early, in the river"], ["late", "Back late, via the aquifer"], ["dep", "Consumed or lost"]];
-    const tot = { early: 0, late: 0, dep: 0 };
-    nodes.forEach((n) => (tot[n.basin] += n.v));
-    const rgap = 30, rh = BAS.reduce((s, [b]) => s + tot[b] * k, 0) + rgap * 2;
-    let ry = (H - rh) / 2;
-    const rp = {};
-    BAS.forEach(([b]) => { rp[b] = { y: ry, h: tot[b] * k, fill: ry }; ry += tot[b] * k + rgap; });
-    nodes.forEach((n) => {
-      if (n.v <= 1e-9) return;
-      const a0 = n.y, a1 = n.y + n.h, b0 = rp[n.basin].fill, b1 = b0 + n.h;
-      rp[n.basin].fill = b1;
-      const x0 = xl + nw, x1 = xr, xm = (x0 + x1) / 2;
-      svg.appendChild(el("path", { d: `M${x0},${a0} C${xm},${a0} ${xm},${b0} ${x1},${b0} L${x1},${b1} C${xm},${b1} ${xm},${a1} ${x0},${a1} Z`, class: "f-" + n.basin, "fill-opacity": n.basin === "early" ? 0.5 : 0.38 }));
+    const { cols, links } = sankeyData(r);
+    const W = 920, H = 380, top = 26, bot = 8, nw = 11, gap = 14;
+    const xs = [140, 290, 480, 660];
+    const total = Math.max(...cols.map((c) => c.reduce((x, n) => x + n.v, 0)));
+    const maxN = Math.max(...cols.map((c) => c.filter((n) => n.v > 1e-9).length));
+    const k = (H - top - bot - gap * (maxN - 1)) / Math.max(total, 1e-9);
+    const pos = {};
+    cols.forEach((c, ci) => {
+      const shown = c.filter((n) => n.v > 1e-9);
+      const h = shown.reduce((x, n) => x + n.v * k, 0) + gap * (shown.length - 1);
+      let y = top + (H - top - bot - h) / 2;
+      shown.forEach((n, ni) => { pos[n.id] = { x: xs[ci], y, h: n.v * k, ci, ni, out: y, inn: y, n }; y += n.v * k + gap; });
     });
-    nodes.forEach((n) => {
-      svg.appendChild(el("rect", { x: xl, y: n.y, width: nw, height: Math.max(n.h, 1), class: "f-" + n.basin }));
-      const t = el("text", { x: xl - 8, y: n.y + n.h / 2, "text-anchor": "end", "dominant-baseline": "middle", class: "sk-lab" + (n.v <= 1e-9 ? " zero" : "") });
-      t.appendChild(el("tspan", {}, n.label + "  ")); t.appendChild(el("tspan", { class: "sk-val" }, fmt(n.v)));
-      svg.appendChild(t);
+    ["Before: totals", "Before", "Final", "Final: totals"].forEach((t, i) =>
+      svg.appendChild(el("text", { x: xs[i] + nw / 2, y: 13, "text-anchor": "middle", class: "sk-head" }, t)));
+    const L = links.filter((l) => pos[l.s] && pos[l.t]);
+    L.sort((p, q) => pos[p.s].ci - pos[q.s].ci || pos[p.s].ni - pos[q.s].ni || pos[p.t].ni - pos[q.t].ni);
+    L.forEach((l) => { l.y0 = pos[l.s].out; pos[l.s].out += l.v * k; });
+    L.slice().sort((p, q) => pos[p.t].ni - pos[q.t].ni || pos[p.s].ci - pos[q.s].ci || pos[p.s].ni - pos[q.s].ni)
+      .forEach((l) => { l.y1 = pos[l.t].inn; pos[l.t].inn += l.v * k; });
+    L.forEach((l) => {
+      const x0 = pos[l.s].x + nw, x1 = pos[l.t].x, xm = (x0 + x1) / 2, h = l.v * k;
+      svg.appendChild(el("path", { d: `M${x0},${l.y0} C${xm},${l.y0} ${xm},${l.y1} ${x1},${l.y1} L${x1},${l.y1 + h} C${xm},${l.y1 + h} ${xm},${l.y0 + h} ${x0},${l.y0 + h} Z`, class: "f-" + l.c, "fill-opacity": 0.42 }))
+        .appendChild(el("title", {}, `${pos[l.s].n.label} → ${pos[l.t].n.label}: ${fmt(l.v)}`));
     });
-    BAS.forEach(([b, lab]) => {
-      const p = rp[b];
-      svg.appendChild(el("rect", { x: xr, y: p.y, width: nw, height: Math.max(p.h, 1), class: "f-" + b }));
-      svg.appendChild(el("text", { x: xr + nw + 8, y: p.y + p.h / 2 - 7, "dominant-baseline": "middle", class: "sk-lab" + (b === "dep" ? " sk-dep" : "") }, lab));
-      let v = fmt(tot[b]);
-      if (b === "dep" && st.view === "scn") v += `  (${sfmt(tot[b] - r.P0.D)} from before)`;
-      svg.appendChild(el("text", { x: xr + nw + 8, y: p.y + p.h / 2 + 8, "dominant-baseline": "middle", class: "sk-val" + (b === "dep" ? " sk-dep" : "") }, v));
+    Object.values(pos).forEach((p) => svg.appendChild(el("rect", { x: p.x, y: p.y, width: nw, height: Math.max(p.h, 1.5), class: "f-" + p.n.c })));
+    // labels, pushed apart within each column so that thin flows stay readable
+    [0, 1, 2, 3].forEach((ci) => {
+      const items = Object.values(pos).filter((p) => p.ci === ci).map((p) => ({ p, y: p.y + p.h / 2, sep: p.n.sub ? 30 : 15 }));
+      items.sort((x, y) => x.y - y.y);
+      for (let i = 1; i < items.length; i++) { const need = (items[i - 1].sep + items[i].sep) / 2; if (items[i].y < items[i - 1].y + need) items[i].y = items[i - 1].y + need; }
+      const over = items.length ? items[items.length - 1].y + items[items.length - 1].sep / 2 - H : 0;
+      if (over > 0) { items.forEach((it) => (it.y -= over)); for (let i = items.length - 2; i >= 0; i--) { const need = (items[i].sep + items[i + 1].sep) / 2; if (items[i].y > items[i + 1].y - need) items[i].y = items[i + 1].y - need; } }
+      items.forEach(({ p, y }) => {
+        const left = ci === 0, x = left ? p.x - 7 : p.x + nw + 7;
+        const t = el("text", { x, y: p.n.sub ? y - 7 : y, "dominant-baseline": "middle", "text-anchor": left ? "end" : "start", class: "sk-lab" + (ci === 1 || ci === 2 ? " sk-halo" : "") });
+        t.appendChild(el("tspan", {}, p.n.label + " ")); t.appendChild(el("tspan", { class: "sk-val" }, fmt(p.n.v)));
+        if (p.n.sub) t.appendChild(el("tspan", { x, dy: 15, class: "sk-sub" }, p.n.sub));
+        svg.appendChild(t);
+      });
     });
   }
   function niceStep(x) { const p = 10 ** Math.floor(Math.log10(x)); const f = x / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
