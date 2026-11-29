@@ -23,6 +23,7 @@
 - Export a disclosure record (practice code, $F$, $F_{wet}$, $F_{dry}$, $\Delta D$, $\varphi$, expected sign of $\Delta Q$ at named nodes) in the format of the manuscript's "Disclosure template".
 
 ### v0.3: Timing and routing
+- Add withdrawal sources: a groundwater option with a stream-depletion (pumping) delay, the withdrawal kernel in Equation (7) of the manuscript, alongside the return-flow delay.
 - Replace the single exponential kernel with kernels by return path and setting, including multi-year lags for canal seepage reaching springs.
 - Let users name nodes and set which returns enter above or below each node.
 - Add banking schedules: recharge in one season, recovery in another.
