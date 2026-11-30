@@ -12,9 +12,9 @@
   const LAMS = [["s", "Protected in the river or aquifer"], ["u", "Reused locally by the same user"], ["t", "Transferred to another user"], ["b", "Banked underground"]];
   const KEYS = ["cb", "cn", "q", "s"];
   const TYPE_TEXT = {
-    A: "Type A: the practice cuts consumption by giving up some output (fewer acres, less lawn). Most of the saving can become net savings.",
-    B: "Type B: the practice cuts evaporation or loss to a sink and keeps the same output. Nearly all of the saving can become net savings.",
-    C: "Type C: the practice mostly cuts water that would have flowed back. Little of the saving can become net savings; mainly the timing and location of flows change.",
+    A: "Type A: the practice cuts consumption by giving up some service (fewer acres, less lawn). Most of the withdrawal decrease can become net depletion decrease.",
+    B: "Type B: the practice cuts evaporation or loss to a sink and keeps the same service. Nearly all of the withdrawal decrease can become net depletion decrease.",
+    C: "Type C: the practice mostly cuts water that would have flowed back. Little of the withdrawal decrease can become net depletion decrease; mainly the timing and location of flows change.",
     D: "Type D: the practice frees little or no withdrawal. Any effect comes from moving water in time or place.",
   };
   const DISP_TEXT = {
@@ -109,7 +109,7 @@
     return e;
   }
   // Before-and-after Sankey, matching Figure 2 of the manuscript: totals before | categories before |
-  // categories in the final state | totals in the final state.
+  // categories after the practice | totals after the practice.
   function sankeyData(r) {
     const sec = SECTORS[st.sector], b = st.before, a = st.after, lam = st.lam;
     const kindQ = r.qSink ? "dep" : "early", kindS = r.sSink ? "dep" : "late";
@@ -177,7 +177,7 @@
       let y = top + (H - top - bot - h) / 2;
       shown.forEach((n, ni) => { pos[n.id] = { x: xs[ci], y, h: n.v * k, ci, ni, out: y, inn: y, n }; y += n.v * k + gap; });
     });
-    ["Before: totals", "Before", "Final", "Final: totals"].forEach((t, i) =>
+    ["Before: totals", "Before", "After", "After: totals"].forEach((t, i) =>
       svg.appendChild(el("text", { x: xs[i] + nw / 2, y: 13, "text-anchor": "middle", class: "sk-head" }, t)));
     const L = links.filter((l) => pos[l.s] && pos[l.t]);
     L.sort((p, q) => pos[p.s].ci - pos[q.s].ci || pos[p.s].ni - pos[q.s].ni || pos[p.t].ni - pos[q.t].ni);
@@ -227,7 +227,7 @@
       svg.appendChild(el("text", { x: gx, y: H - 8, "text-anchor": "middle", class: "ax-t" }, MONTHS[t]));
     }
     const sA = r.nodeA.reduce((a, b) => a + b, 0), sB = r.nodeB.reduce((a, b) => a + b, 0);
-    $("hydro-cap").textContent = `Change from before, in units of water per month. Over the year, Node A changes by ${sfmt(sA)} and Node B by ${sfmt(sB)}, the net savings. Slow returns take ${fmt(st.lag)} months on average to arrive.`;
+    $("hydro-cap").textContent = `Change from before, in units of water per month. Over the year, Node A changes by ${sfmt(sA)} and Node B by ${sfmt(sB)}, the net depletion decrease. Slow returns take ${fmt(st.lag)} months on average to arrive.`;
   }
   function drawTable(r) {
     const P0 = r.P0, Pt = r.Pt, f = r.fin;
@@ -237,10 +237,10 @@
       ["Outflow lost to a sink", P0.N, Pt.N, r.N1],
       ["Return flow", P0.R, Pt.R, r.R1],
     ];
-    let h = `<thead><tr><th>Part of the water balance</th><th>Before</th><th>After practice</th><th>Final</th><th>Freed by the practice</th></tr></thead><tbody>`;
+    let h = `<thead><tr><th>Part of the water balance</th><th>Before</th><th>After practice</th><th>After</th><th>Freed by the practice</th></tr></thead><tbody>`;
     rows.forEach(([n, x0, xt, x1]) => { h += `<tr><td>${n}</td><td>${fmt(x0)}</td><td>${fmt(xt)}</td><td>${fmt(x1)}</td><td>${fmt(x0 - xt)}</td></tr>`; });
-    h += `<tr class="tot"><td>Depletion (consumed or lost)</td><td>${fmt(P0.D)}</td><td>${fmt(Pt.D)}</td><td>${fmt(r.D1)}</td><td>${fmt(r.Fwet)} wet saving</td></tr>`;
-    h += `<tr class="tot"><td>Withdrawal</td><td>${fmt(P0.W)}</td><td>${fmt(Pt.W)}</td><td>${fmt(r.W1)}</td><td>${fmt(r.F)} reported saving</td></tr>`;
+    h += `<tr class="tot"><td>Depletion (consumed or lost)</td><td>${fmt(P0.D)}</td><td>${fmt(Pt.D)}</td><td>${fmt(r.D1)}</td><td>${fmt(r.Fwet)} depletion decrease</td></tr>`;
+    h += `<tr class="tot"><td>Withdrawal</td><td>${fmt(P0.W)}</td><td>${fmt(Pt.W)}</td><td>${fmt(r.W1)}</td><td>${fmt(r.F)} withdrawal decrease</td></tr>`;
     h += `<tr><td>Left in river (protected)</td><td>0</td><td>—</td><td>${fmt(f.left)}</td><td></td></tr></tbody>`;
     $("states").innerHTML = h;
   }
@@ -252,9 +252,12 @@
     $("du-note").textContent = `The same user applies reused water with the new practice, so ${pct(r.du)} of it is consumed.`;
     $("s-F").textContent = fmt(r.F);
     const sD = $("s-D");
-    sD.textContent = fmt(-r.dD);
-    sD.className = "v " + (r.dD > 0.05 ? "bad" : r.dD < -0.05 ? "good" : "");
-    $("s-D-s").textContent = r.dD > 0.05 ? "Below zero: the basin now consumes or loses more water each year than before." : r.dD < -0.05 ? "Fall in water consumed or lost to the basin each year." : "Water consumed or lost to the basin does not change.";
+    // The label follows the sign: a decrease when depletion falls, an increase when it rises.
+    const up = r.dD > 0.05;
+    sD.textContent = fmt(Math.abs(r.dD));
+    sD.className = "v " + (up ? "bad" : r.dD < -0.05 ? "good" : "");
+    $("s-D-k").textContent = up ? "Net depletion increase" : "Net depletion decrease";
+    $("s-D-s").textContent = up ? "Rise in water consumed or lost to the basin each year." : r.dD < -0.05 ? "Fall in water consumed or lost to the basin each year." : "Water consumed or lost to the basin does not change.";
     const sp = $("s-phi");
     sp.textContent = fmt(r.phi, 2);
     sp.className = "v " + (r.phi < -0.005 ? "bad" : "");
@@ -264,18 +267,18 @@
     const tot = Math.abs(r.Fwet) + Math.abs(r.Fdry) || 1;
     $("bar-wet").style.width = (Math.abs(r.Fwet) / tot) * 100 + "%";
     $("bar-dry").style.width = (Math.abs(r.Fdry) / tot) * 100 + "%";
-    $("lab-wet").innerHTML = `<span class="key w">${gl("wet", "wet")} ${fmt(r.Fwet)}</span>would have been consumed or lost`;
-    $("lab-dry").innerHTML = `<span class="key d">${gl("dry", "dry")} ${fmt(r.Fdry)}</span>would have returned anyway`;
+    $("lab-wet").innerHTML = `<span class="key w">${gl("wet", "depletion decrease")} ${fmt(r.Fwet)}</span>would have been consumed or lost`;
+    $("lab-dry").innerHTML = `<span class="key d">${gl("dry", "return-flow decrease")} ${fmt(r.Fdry)}</span>would have returned anyway`;
     let sign;
     if (r.F <= 1e-9) sign = "The practice frees no water, so there is nothing to protect or use again. Any effect comes from timing and location.";
     else {
       const used = r.F * r.sumLd;
       sign = used < 0.05
-        ? `None of the freed water is consumed again, so ${gl("net-savings", "net savings")} equal the whole ${gl("wet", "wet saving")} of ${fmt(r.Fwet)}.`
-        : `Net savings fall below zero when reuse of the freed water consumes more than the ${gl("wet", "wet saving")}. Here reuse consumes ${fmt(used)} units against a wet saving of ${fmt(r.Fwet)}.`;
+        ? `None of the freed water is consumed again, so the ${gl("net-savings", "net depletion decrease")} equals the whole ${gl("wet", "depletion decrease")} of ${fmt(r.Fwet)}.`
+        : `Net depletion increases when reuse of the freed water consumes more than the ${gl("wet", "depletion decrease")}. Here reuse consumes ${fmt(used)} units against a depletion decrease of ${fmt(r.Fwet)}.`;
       if (r.du > 1e-9) {
         const th = r.Fwet / (r.F * r.du);
-        sign += th < 1 ? ` If the rest were protected, net savings would fall below zero once the same user reuses more than ${pct(Math.max(th, 0))} of the freed water.` : " Even if the same user reused all of it, net savings would not fall below zero.";
+        sign += th < 1 ? ` If the rest were protected, net depletion would increase once the same user reuses more than ${pct(Math.max(th, 0))} of the freed water.` : " Even if the same user reused all of it, net depletion would not increase.";
       }
     }
     $("sign").innerHTML = sign;

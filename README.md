@@ -1,6 +1,6 @@
 # Conserved Water Ledger
 
-An interactive what-if tool for *The Fate of Conserved Water* (Jonathan Yoder, Washington State University; manuscript in draft). Pick a conservation practice, its hydrologic setting, and where the freed water goes. The tool reports the saving the way a program would, then shows what the basin receives and when.
+An interactive what-if tool for *The Fate of Conserved Water* (Jonathan Yoder, Washington State University; manuscript in draft). Pick a conservation practice, its hydrologic setting, and where the freed water goes. The tool reports the withdrawal decrease the way a program would, then shows what the basin receives and when.
 
 All numbers in the examples are illustrative, not estimates.
 
@@ -8,8 +8,8 @@ All numbers in the examples are illustrative, not estimates.
 
 ## What it shows
 
-- **Summary:** the reported saving $F$, the change in basin depletion $\Delta D$, the efficacy ratio $\varphi = -\Delta D / F$, the change in observed withdrawal, the practice code (for example `C·local reuse`), the wet/dry split of $F$, and the sign condition for local reuse.
-- **Before-and-after Sankey:** where each unit of the diversion goes before the practice and in the final state, with totals for water left in the river, return flow, and water consumed or lost. It matches Figure 2 of the manuscript.
+- **Summary:** the withdrawal decrease $F$, the change in basin depletion $\Delta D$, the efficacy ratio $\varphi = -\Delta D / F$, the change in observed withdrawal, the practice code (for example `C·local reuse`), its split into depletion and return-flow decreases, and the sign condition for local reuse.
+- **Before-and-after Sankey:** where each unit of the diversion goes before and after the practice, with totals for water left in the river, return flow, and water consumed or lost. It matches Figure 2 of the manuscript.
 - **Monthly flow change** at two nodes: below the diversion and above the returns, and below all returns.
 - **Three states of the use:** state 0 (before), state τ (practice in place, freed water unused), state 1 (after disposition).
 
